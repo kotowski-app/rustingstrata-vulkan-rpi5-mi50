@@ -1,0 +1,27 @@
+[Unit]
+Description=RustingStrata Vulkan server
+After=network.target mi50-bar-resize.service
+
+[Service]
+Type=simple
+User=pi
+Group=pi
+# RAM optimizations
+Environment=STRATA_PRELOAD=0
+Environment=STRATA_DIRECT_ROWS=0
+Environment=STRATA_WARMUP=0
+# Mitigation for the probabilistic load hang — "+" runs this one command as
+# root (systemd elevates it) while the engine stays pi
+ExecStartPre=+/bin/sh -c 'sync && echo 3 > /proc/sys/vm/drop_caches'
+ExecStart=/usr/bin/rustingstrata serve \
+  --preset /etc/rustingstrata/models.toml \
+  --gpu \
+  --backend vulkan \
+  --addr 0.0.0.0:8089
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
