@@ -17,14 +17,21 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       new: ${{ steps.compare.outputs.new }}
     steps:
-      - uses: actions/checkout@v4
       - id: resolve
-        run: echo "tag=$(./build.sh --print-latest)" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gh api (authenticated): build.sh --print-latest curls anonymously
+          # and shared runner IPs exhaust GitHub's 60/hr API limit (403)
+          tag="$(gh api repos/RustingStudio/RustingStrata/releases/latest --jq .tag_name)"
+          [ -n "$tag" ] || { echo "error: could not resolve latest tag" >&2; exit 1; }
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - id: compare
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.resolve.outputs.tag }}
         run: |
+          [ -n "$TAG" ] || { echo "error: empty TAG (resolve produced nothing)" >&2; exit 1; }
           # match drafts too — a pending draft must block duplicate builds
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "new=false" >> "$GITHUB_OUTPUT"
