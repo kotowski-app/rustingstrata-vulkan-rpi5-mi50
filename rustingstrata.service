@@ -10,6 +10,8 @@ Group=pi
 Environment=STRATA_PRELOAD=0
 Environment=STRATA_DIRECT_ROWS=0
 Environment=STRATA_WARMUP=0
+Environment=STRATA_VK_ATTN_ADAPTIVE=1
+Environment=STRATA_VK_ATTN_DOTK=1
 # Mitigation for the probabilistic load hang — "+" runs this one command as
 # root (systemd elevates it) while the engine stays pi
 ExecStartPre=+/bin/sh -c 'sync && echo 3 > /proc/sys/vm/drop_caches'

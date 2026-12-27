@@ -15,7 +15,7 @@
 #   --out DIR       artifact directory (default: build/out)
 #   --reuse         reuse an existing clone (skip fetch)
 #
-# Env: REF, SYSROOT, CPU, DEB_KEYRING_DIR
+# Env: REF, REPO, VER, SYSROOT, CPU, DEB_KEYRING_DIR
 #
 set -euo pipefail
 
@@ -53,7 +53,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-REPO="https://github.com/RustingStudio/RustingStrata"
+REPO="${REPO:-https://github.com/RustingStudio/RustingStrata}"
 DOCS_URL="https://github.com/kotowski-app/rustingstrata-vulkan-rpi5-mi50"
 SRC="$BUILD_DIR/src"
 OUT_DIR="$BUILD_DIR/out"
@@ -89,6 +89,8 @@ CROSS=1
 [ "$(uname -m)" = "aarch64" ] && CROSS=0
 [ "$NATIVE" = 1 ] && CROSS=0
 
+if [ "$CROSS" = 1 ]; then ARCH=arm64; else ARCH="$(dpkg --print-architecture)"; fi
+
 # Pi 5 = Cortex-A76 (ARMv8.2-A); CPU=<t> overrides, CPU= disables
 if [ -z "${CPU+x}" ]; then
   if [ "$CROSS" = 1 ]; then CPU=cortex-a76; else CPU=native; fi
@@ -109,11 +111,14 @@ if [ "$CROSS" = 1 ]; then
   command -v mmdebstrap >/dev/null 2>&1 \
     || die "mmdebstrap not found (needed for the arm64 sysroot) — sudo apt install mmdebstrap"
 fi
+
+VER="${VER:-${REF#v}}"
+
 if [ "$DEB" = 1 ]; then
   command -v dpkg-deb >/dev/null 2>&1 || die "dpkg-deb not found"
-  case "$REF" in
-    v[0-9]*) ;;
-    *) die "--deb needs a release tag (v1.8.2); non-release refs (commit SHAs) build but produce no deb" ;;
+  case "$VER" in
+    [0-9]*) ;;
+    *) die "--deb needs a version starting with a digit: a release tag (v1.8.8), or REF=<branch> with VER=1.8.8-pr562" ;;
   esac
 fi
 
@@ -125,7 +130,6 @@ else
   mkdir -p "$BUILD_DIR"
   git clone --depth 1 --branch "$REF" "$REPO" "$SRC"
 fi
-VER="${REF#v}"
 note "source: $REF @ $(git -C "$SRC" rev-parse --short HEAD)"
 
 # upstream ships .cargo/config.toml with a local-dev target-cpu=native; ours governs
@@ -186,7 +190,7 @@ install -D -m 0644 "$SRC/LICENSE.md"             "$OUT_DIR/stage/usr/share/doc/$
 
 echo "$REF"  > "$OUT_DIR/VERSION"
 git -C "$SRC" rev-parse HEAD > "$OUT_DIR/COMMIT"
-tar -C "$OUT_DIR/stage" -czf "$OUT_DIR/${PKG}_${VER}_arm64.tar.gz" usr etc lib
+tar -C "$OUT_DIR/stage" -czf "$OUT_DIR/${PKG}_${VER}_${ARCH}.tar.gz" usr etc lib
 
 if [ "$DEB" = 1 ]; then
   note "assembling deb"
@@ -203,12 +207,12 @@ if [ "$DEB" = 1 ]; then
   cat > "$DEBDIR/DEBIAN/control" <<EOF
 Package: $PKG
 Version: $VER
-Architecture: arm64
+Architecture: $ARCH
 Maintainer: pi <pi@rpi5>
 Depends: $DEPS
 Section: science
 Priority: optional
-Description: Vulkan RustingStrata engine for Raspberry Pi 5 (MI50 box)
+Description: Vulkan RustingStrata engine ($ARCH build)
  Docs: $DOCS_URL
 EOF
   echo "/etc/rustingstrata/models.toml" > "$DEBDIR/DEBIAN/conffiles"
@@ -242,13 +246,13 @@ fi
 EOF
   chmod 0755 "$DEBDIR/DEBIAN/postinst" "$DEBDIR/DEBIAN/prerm" "$DEBDIR/DEBIAN/postrm"
 
-  DEBNAME="${PKG}_${VER}_arm64.deb"
+  DEBNAME="${PKG}_${VER}_${ARCH}.deb"
   dpkg-deb --build --root-owner-group "$DEBDIR" "$OUT_DIR/$DEBNAME"
   note "deb built: $OUT_DIR/$DEBNAME"
 fi
 
-( cd "$OUT_DIR" && sha256sum VERSION COMMIT "${PKG}_${VER}_arm64.tar.gz" \
-    $( [ "$DEB" = 1 ] && echo "${PKG}_${VER}_arm64.deb" ) > SHA256SUMS )
+( cd "$OUT_DIR" && sha256sum VERSION COMMIT "${PKG}_${VER}_${ARCH}.tar.gz" \
+    $( [ "$DEB" = 1 ] && echo "${PKG}_${VER}_${ARCH}.deb" ) > SHA256SUMS )
 
 cat <<EOF
 
@@ -256,9 +260,9 @@ Build complete.
   Source:  $REF @ $(git -C "$SRC" rev-parse --short HEAD)
   Out:     $OUT_DIR
     stage/                                (usr/, etc/, lib/systemd/)
-    ${PKG}_${VER}_arm64.tar.gz  (manual-install tarball)
-$( [ "$DEB" = 1 ] && echo "    ${PKG}_${VER}_arm64.deb   (install: sudo apt install ./<deb>)" )
+    ${PKG}_${VER}_${ARCH}.tar.gz  (manual-install tarball)
+$( [ "$DEB" = 1 ] && echo "    ${PKG}_${VER}_${ARCH}.deb   (install: sudo apt install ./<deb>)" )
     VERSION, COMMIT, SHA256SUMS
 
-  Next: copy to the Pi; install: sudo apt install ./rustingstrata-vulkan_<ver>_arm64.deb
+  Next: copy to the target machine; install: sudo apt install ./rustingstrata-vulkan_<ver>_<arch>.deb
 EOF
