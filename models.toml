@@ -11,8 +11,9 @@ ple = "/home/pi/models/Qwen4/Qwen4-35B-A3B-engram-Q8_0.gguf_file"
 mmproj = "/home/pi/models/Qwen4/mmproj-F16.gguf"
 
 # MI50 tuning
-ctx = 524288
+ctx = 655360
 parallel = 1     # one slot
 kv = "q8"        # near-lossless vs f16, halves the KV cache
-cache-ram = 0    # box runs VRAM+SSD only — host RAM stays at engine minimum
+cache-ram = 2048  # limit RAM usage to 2GB to have some space for checkpoints
 mtp = 1          # speculative decoding on, "mtp = 2" is slower on MI50
+
