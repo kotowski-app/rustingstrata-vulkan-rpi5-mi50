@@ -184,6 +184,7 @@ rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/stage"
 install -D -m 0755 "$BIN_PATH" "$OUT_DIR/stage/usr/bin/$BIN"
 install -D -m 0644 "$HERE/rustingstrata.service" "$OUT_DIR/stage/lib/systemd/system/rustingstrata.service"
+install -D -m 0644 "$HERE/rustingstrata.sysusers" "$OUT_DIR/stage/usr/lib/sysusers.d/rustingstrata.conf"
 install -D -m 0644 "$HERE/models.toml"           "$OUT_DIR/stage/etc/rustingstrata/models.toml"
 # upstream license §3: distributed copies must carry the license + attribution
 install -D -m 0644 "$SRC/LICENSE.md"             "$OUT_DIR/stage/usr/share/doc/$PKG/LICENSE.md"
@@ -198,37 +199,52 @@ if [ "$DEB" = 1 ]; then
   rm -rf "$DEBDIR"; cp -a "$OUT_DIR/stage" "$DEBDIR"
   mkdir -p "$DEBDIR/DEBIAN"
 
-  DEPS=$(find "$DEBDIR" -type f \( -path "*/usr/bin/*" -o -name "*.so*" \) -print0 \
-         | xargs -0 -r dpkg-shlibdeps -O 2>/dev/null \
-         | sed -n 's/^shlibs:Depends=//p' | tr ',' '\n' \
-         | sed 's/^ *//;s/ *$//' | grep -v '^$' | sort -u | paste -sd, - || true)
-  [ -n "$DEPS" ] || DEPS="libc6, libvulkan1"
+  # Vulkan is dlopen'd (no DT_NEEDED), so deps are explicit; assert DT_NEEDED stays covered
+  READELF=readelf
+  [ "$CROSS" = 1 ] && READELF=aarch64-linux-gnu-readelf
+  for lib in $("$READELF" -d "$DEBDIR/usr/bin/$BIN" \
+                 | sed -n 's/.*Shared library: \[\(.*\)\]/\1/p' | sort -u); do
+    case "$lib" in
+      libgcc_s.so.1|libm.so.6|libc.so.6|ld-linux-aarch64.so.1|ld-linux.so.2) ;;
+      *) die "unexpected DT_NEEDED $lib in $BIN — update the explicit Depends" ;;
+    esac
+  done
+  DEPS="libc6, libgcc-s1, libvulkan1"
+
+  DEBVER="$VER"
+  case "$DEBVER" in *-*) ;; *) DEBVER="$VER-1" ;; esac
 
   cat > "$DEBDIR/DEBIAN/control" <<EOF
 Package: $PKG
-Version: $VER
+Version: $DEBVER
 Architecture: $ARCH
-Maintainer: pi <pi@rpi5>
-Depends: $DEPS
+Maintainer: Kotowski <323534251+kotowski-app@users.noreply.github.com>
+Depends: $DEPS, systemd
 Section: science
 Priority: optional
+Homepage: $DOCS_URL
 Description: Vulkan RustingStrata engine ($ARCH build)
  Docs: $DOCS_URL
 EOF
   echo "/etc/rustingstrata/models.toml" > "$DEBDIR/DEBIAN/conffiles"
-  # service is NOT auto-enabled (shares port 8089 with llama-cpp); only refresh the unit db
   cat > "$DEBDIR/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-systemctl daemon-reload || true
+systemd-sysusers /usr/lib/sysusers.d/rustingstrata.conf || systemd-sysusers
+install -d -m 0755 -o rustingstrata -g rustingstrata /var/lib/rustingstrata
+if [ -d /run/systemd/system ]; then
+  systemctl daemon-reload || true
+  deb-systemd-invoke try-restart rustingstrata.service >/dev/null || true
+fi
 EOF
-  # stop+disable on removal only; upgrades keep the old process serving — restart manually
   cat > "$DEBDIR/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
 case "$1" in
   remove|deconfigure|failed-upgrade)
-    systemctl disable --now rustingstrata.service 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then
+      systemctl disable --now rustingstrata.service 2>/dev/null || true
+    fi
     ;;
 esac
 EOF
@@ -237,22 +253,26 @@ EOF
 set -e
 case "$1" in
   remove|purge|disappear)
-    systemctl daemon-reload 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then
+      systemctl daemon-reload 2>/dev/null || true
+    fi
     ;;
 esac
 if [ "$1" = "purge" ]; then
+  [ -L /var/lib/rustingstrata/models ] && rm -f /var/lib/rustingstrata/models
+  rmdir --ignore-fail-on-non-empty /var/lib/rustingstrata 2>/dev/null || true
   rmdir --ignore-fail-on-non-empty /etc/rustingstrata 2>/dev/null || true
 fi
 EOF
   chmod 0755 "$DEBDIR/DEBIAN/postinst" "$DEBDIR/DEBIAN/prerm" "$DEBDIR/DEBIAN/postrm"
 
-  DEBNAME="${PKG}_${VER}_${ARCH}.deb"
+  DEBNAME="${PKG}_${DEBVER}_${ARCH}.deb"
   dpkg-deb --build --root-owner-group "$DEBDIR" "$OUT_DIR/$DEBNAME"
   note "deb built: $OUT_DIR/$DEBNAME"
 fi
 
 ( cd "$OUT_DIR" && sha256sum VERSION COMMIT "${PKG}_${VER}_${ARCH}.tar.gz" \
-    $( [ "$DEB" = 1 ] && echo "${PKG}_${VER}_${ARCH}.deb" ) > SHA256SUMS )
+    $( [ "$DEB" = 1 ] && echo "$DEBNAME" ) > SHA256SUMS )
 
 cat <<EOF
 
@@ -261,7 +281,7 @@ Build complete.
   Out:     $OUT_DIR
     stage/                                (usr/, etc/, lib/systemd/)
     ${PKG}_${VER}_${ARCH}.tar.gz  (manual-install tarball)
-$( [ "$DEB" = 1 ] && echo "    ${PKG}_${VER}_${ARCH}.deb   (install: sudo apt install ./<deb>)" )
+$( [ "$DEB" = 1 ] && echo "    $DEBNAME   (install: sudo apt install ./<deb>)" )
     VERSION, COMMIT, SHA256SUMS
 
   Next: copy to the target machine; install: sudo apt install ./rustingstrata-vulkan_<ver>_<arch>.deb

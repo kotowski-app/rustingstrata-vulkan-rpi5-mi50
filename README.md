@@ -7,7 +7,9 @@ Purpose: build an optimized package whenever a new stable [RustingStrata](https:
 `rustingstrata-vulkan_<ver>_arm64.deb` with tuned `models.toml` and a systemd unit.
 
 The deb ships `rustingstrata.service`, not auto-enabled on install; settings are optimized
-for the MI50 32 GB.
+for the MI50 32 GB. The service runs as a dedicated `rustingstrata` system user
+(created via `sysusers.d`); `models.toml` points at `/var/lib/rustingstrata/models/`
+— edit it (or symlink that path) to wherever your models live.
 
 > [!IMPORTANT]
 > The server serves plain HTTP on port 8089 on all interfaces — unsafe outside a

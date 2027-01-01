@@ -6,9 +6,9 @@
 #   https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/engram/Qwen4-35B-A3B-engram-Q8_0.gguf_file
 #   https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf
 
-model = "/home/pi/models/Qwen4/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf"
-ple = "/home/pi/models/Qwen4/Qwen4-35B-A3B-engram-Q8_0.gguf_file"
-mmproj = "/home/pi/models/Qwen4/mmproj-F16.gguf"
+model = "/var/lib/rustingstrata/models/Qwen4/Qwen4-35B-A3B-UD-Q4_K_S-00001-of-00002.gguf"
+ple = "/var/lib/rustingstrata/models/Qwen4/Qwen4-35B-A3B-engram-Q8_0.gguf_file"
+mmproj = "/var/lib/rustingstrata/models/Qwen4/mmproj-F16.gguf"
 
 # MI50 tuning
 ctx = 655360
