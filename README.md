@@ -3,6 +3,8 @@
 This repo is part of the [MI50 on Raspberry Pi 5](https://github.com/kotowski-app/rpi5-mi50) project — it requires that prepared box and won't run on a regular system.
 
 Purpose: build an optimized package whenever a new stable [RustingStrata](https://github.com/RustingStudio/RustingStrata) release lands.
+
+The `LICENSE` in this repo (GPLv3) covers only the packaging scripts here; the upstream engine is under the license in the upstream repo.
 `build.sh` fetches the latest stable upstream tag and cross-builds
 `rustingstrata-vulkan_<ver>_arm64.deb` with tuned `models.toml` and a systemd unit.
 

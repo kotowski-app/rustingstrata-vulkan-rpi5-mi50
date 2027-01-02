@@ -186,8 +186,9 @@ install -D -m 0755 "$BIN_PATH" "$OUT_DIR/stage/usr/bin/$BIN"
 install -D -m 0644 "$HERE/rustingstrata.service" "$OUT_DIR/stage/lib/systemd/system/rustingstrata.service"
 install -D -m 0644 "$HERE/rustingstrata.sysusers" "$OUT_DIR/stage/usr/lib/sysusers.d/rustingstrata.conf"
 install -D -m 0644 "$HERE/models.toml"           "$OUT_DIR/stage/etc/rustingstrata/models.toml"
-# upstream license §3: distributed copies must carry the license + attribution
+# upstream license: distributed copies must carry the license + attribution
 install -D -m 0644 "$SRC/LICENSE.md"             "$OUT_DIR/stage/usr/share/doc/$PKG/LICENSE.md"
+install -D -m 0644 "$SRC/LICENSE.md"             "$OUT_DIR/stage/usr/share/doc/$PKG/copyright"
 
 echo "$REF"  > "$OUT_DIR/VERSION"
 git -C "$SRC" rev-parse HEAD > "$OUT_DIR/COMMIT"
@@ -224,6 +225,7 @@ Section: science
 Priority: optional
 Homepage: $DOCS_URL
 Description: Vulkan RustingStrata engine ($ARCH build)
+ Uses RustingStrata by Vasyl Trefilov.
  Docs: $DOCS_URL
 EOF
   echo "/etc/rustingstrata/models.toml" > "$DEBDIR/DEBIAN/conffiles"
